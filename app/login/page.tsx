@@ -3,6 +3,8 @@
 import type React from "react"
 
 import { useState } from "react"
+import { useAuthStore } from "@/stores/auth.store"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -13,13 +15,28 @@ import { useRouter } from "next/navigation"
 
 export default function LoginPage() {
   const router = useRouter()
+  const { login, loading } = useAuthStore()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [error, setError] = useState<string | null>(null)
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
-    // Mock login - redirect to home
-    router.push("/home")
+    setError(null)
+
+    try {
+      await login({ email, password })
+      toast.success("Welcome back!")
+      router.push("/home")
+    } catch (err: any) {
+      // Error is already handled/logged in store, but we set local error for UI alert if needed
+      // or just rely on the toast/store error.
+      // Store sets `error` state, but let's just show a toast here for simplicity 
+      // or rely on the local catch.
+      const msg = err.response?.data?.message || "Login failed"
+      setError(msg)
+      toast.error(msg)
+    }
   }
 
   return (
@@ -35,6 +52,11 @@ export default function LoginPage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleLogin} className="space-y-4">
+            {error && (
+              <div className="p-3 text-sm text-destructive bg-destructive/10 rounded-md">
+                {error}
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
               <Input
@@ -44,6 +66,7 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
+                disabled={loading}
               />
             </div>
             <div className="space-y-2">
@@ -55,10 +78,11 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
+                disabled={loading}
               />
             </div>
-            <Button type="submit" className="w-full">
-              Sign In
+            <Button type="submit" className="w-full" disabled={loading}>
+              {loading ? "Signing in..." : "Sign In"}
             </Button>
           </form>
           <div className="mt-4 text-center text-sm">

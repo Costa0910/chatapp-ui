@@ -3,6 +3,8 @@
 import type React from "react"
 
 import { useState } from "react"
+import { useAuthStore } from "@/stores/auth.store"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -13,6 +15,7 @@ import { useRouter } from "next/navigation"
 
 export default function RegisterPage() {
   const router = useRouter()
+  const { register, loading } = useAuthStore()
   const [formData, setFormData] = useState({
     email: "",
     username: "",
@@ -21,11 +24,32 @@ export default function RegisterPage() {
     password: "",
     confirmPassword: "",
   })
+  const [error, setError] = useState<string | null>(null)
 
-  const handleRegister = (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault()
-    // Mock registration - redirect to home
-    router.push("/home")
+    setError(null)
+
+    if (formData.password !== formData.confirmPassword) {
+      toast.error("Passwords do not match")
+      return
+    }
+
+    try {
+      // API only supports email, password, username
+      //TODO: Add firstName and lastName to API
+      await register({
+        email: formData.email,
+        userName: formData.username,
+        password: formData.password
+      })
+      toast.success("Account created successfully!")
+      router.push("/home")
+    } catch (err: any) {
+      const msg = err.response?.data?.message || "Registration failed"
+      setError(msg)
+      toast.error(msg)
+    }
   }
 
   const handleChange = (field: string, value: string) => {
@@ -45,6 +69,11 @@ export default function RegisterPage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleRegister} className="space-y-4">
+            {error && (
+              <div className="p-3 text-sm text-destructive bg-destructive/10 rounded-md">
+                {error}
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="firstName">First Name</Label>
@@ -53,7 +82,8 @@ export default function RegisterPage() {
                   placeholder="John"
                   value={formData.firstName}
                   onChange={(e) => handleChange("firstName", e.target.value)}
-                  required
+                  // required - Optional since API doesn't use it yet
+                  disabled={loading}
                 />
               </div>
               <div className="space-y-2">
@@ -63,7 +93,8 @@ export default function RegisterPage() {
                   placeholder="Doe"
                   value={formData.lastName}
                   onChange={(e) => handleChange("lastName", e.target.value)}
-                  required
+                  // required
+                  disabled={loading}
                 />
               </div>
             </div>
@@ -75,6 +106,7 @@ export default function RegisterPage() {
                 value={formData.username}
                 onChange={(e) => handleChange("username", e.target.value)}
                 required
+                disabled={loading}
               />
             </div>
             <div className="space-y-2">
@@ -86,6 +118,7 @@ export default function RegisterPage() {
                 value={formData.email}
                 onChange={(e) => handleChange("email", e.target.value)}
                 required
+                disabled={loading}
               />
             </div>
             <div className="space-y-2">
@@ -97,6 +130,7 @@ export default function RegisterPage() {
                 value={formData.password}
                 onChange={(e) => handleChange("password", e.target.value)}
                 required
+                disabled={loading}
               />
             </div>
             <div className="space-y-2">
@@ -108,10 +142,11 @@ export default function RegisterPage() {
                 value={formData.confirmPassword}
                 onChange={(e) => handleChange("confirmPassword", e.target.value)}
                 required
+                disabled={loading}
               />
             </div>
-            <Button type="submit" className="w-full">
-              Create Account
+            <Button type="submit" className="w-full" disabled={loading}>
+              {loading ? "Creating Account..." : "Create Account"}
             </Button>
           </form>
           <div className="mt-4 text-center text-sm">
