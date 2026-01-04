@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
+    console.log("Proxy (Middleware) executing for:", request.nextUrl.pathname);
     // Check for refreshToken as a proxy for "authenticated session"
     // We use refreshToken because accessToken might be short-lived and expired,
     // but the session is still valid until refreshToken expires/revoked.
@@ -28,5 +29,7 @@ export const config = {
         '/profile/:path*',
         '/settings/:path*',
         '/notifications/:path*',
+        '/login',
+        '/register',
     ],
 }

@@ -1,5 +1,5 @@
 export const ENV = {
-    API_URL: process.env.NEXT_PUBLIC_API_URL,
+    API_URL: process.env.NEXT_PUBLIC_API_BASE_URL,
     NOTIFICATIONS_HUB_URL: process.env.NEXT_PUBLIC_NOTIFICATIONS_HUB_URL,
     CHAT_HUB_URL: process.env.NEXT_PUBLIC_CHAT_HUB_URL,
 }

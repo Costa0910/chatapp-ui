@@ -29,9 +29,20 @@ async function setTokenCookies(response: NextResponse, accessToken: string, refr
     });
 }
 
-async function handleRequest(request: NextRequest, { params }: { params: { path: string[] } }) {
+async function handleRequest(request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
     const path = (await params).path.join('/');
-    const url = `${ENV.API_URL}/${path}${request.nextUrl.search}`; // Preserve query params
+
+    // Deduplicate /api if present in both ENV.API_URL and path
+    let baseUrl = ENV.API_URL || '';
+    if (baseUrl.endsWith('/api') && path.startsWith('api/')) {
+        baseUrl = baseUrl.substring(0, baseUrl.length - 4); // Remove trailing /api
+    }
+    // Handle potential double slash if not stripping
+    if (baseUrl.endsWith('/') && path.startsWith('/')) {
+        baseUrl = baseUrl.substring(0, baseUrl.length - 1);
+    }
+
+    const url = `${baseUrl}/${path}${request.nextUrl.search}`; // Preserve query params
 
     const { accessToken, refreshToken } = await getTokens();
 

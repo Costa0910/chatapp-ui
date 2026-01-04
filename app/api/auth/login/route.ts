@@ -18,6 +18,7 @@ export async function POST(request: Request) {
 
         if (!backendResponse.ok) {
             const error = await backendResponse.text();
+            console.error('Login failed', error);
             return NextResponse.json(
                 { message: 'Login failed', error },
                 { status: backendResponse.status }
