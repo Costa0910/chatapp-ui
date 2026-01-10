@@ -2,108 +2,133 @@ import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSignalRStore } from '@/stores/signalr.store';
 import { useAuthStore } from '@/stores/auth.store';
+import { useChatUIStore } from '@/stores/chat-ui.store';
 import { messageKeys } from '@/hooks/use-messages';
 import { conversationKeys } from '@/hooks/use-chats';
-import { MessageDto } from '@/api';
-import { useRouter } from 'next/navigation';
+import { ChatHubEvents, NotificationHubEvents } from '@/realtime/events';
+import * as Payloads from '@/realtime/types';
 
-
-// get token from next server
-async function getTokenFromProxyServer() {
-    const res = await fetch('/api/auth/token');
-    if (!res.ok) {
-        throw new Error('Failed to retrieve token');
-    }
-    const data = await res.json();
-    return data.accessToken;
-}
 export function useRealtime() {
     const queryClient = useQueryClient();
-    const { connect, disconnect, chatConnection, notificationConnection, isChatConnected, isNotificationConnected } = useSignalRStore();
+    const { initialize, disconnect, chatHub, notificationHub, isChatConnected, isNotificationConnected } = useSignalRStore();
     const { isAuthenticated } = useAuthStore();
-    const router = useRouter();
 
     // 1. Manage Connection Lifecycle
     useEffect(() => {
         if (isAuthenticated) {
-            getTokenFromProxyServer().then(token => {
-                if (token) {
-                    connect(token).catch(err => console.error("useRealtime: Connection error", err));
-                }
-            }).catch(err => console.error("useRealtime: Token fetch error", err));
+            initialize();
         } else {
             disconnect();
         }
-    }, [isAuthenticated, connect, disconnect, router]);
-
+    }, [isAuthenticated, initialize, disconnect]);
 
     // 2. Chat Hub Events
     useEffect(() => {
-        if (!chatConnection || !isChatConnected) return;
+        if (!isChatConnected) return;
+        const connection = chatHub.getConnection();
+        if (!connection) return;
 
-        const onReceiveMessage = (message: MessageDto) => {
-            console.log("Realtime: New Message", message);
-
-            // Update Message List
-            if (message.conversationId) {
-                queryClient.invalidateQueries({ queryKey: messageKeys.list(message.conversationId) });
+        // Handlers
+        const onReceiveMessage = (msg: Payloads.ReceiveMessagePayload) => {
+            console.log("Realtime: ReceiveMessage", msg);
+            if (msg.conversationId) {
+                queryClient.invalidateQueries({ queryKey: messageKeys.list(msg.conversationId) });
             }
-            // Update Conversation List (last message, unread)
             queryClient.invalidateQueries({ queryKey: conversationKeys.lists() });
         };
 
-        const onUserTyping = (conversationId: string, userId: string) => {
-            // Console log for now, later we will use it to update local state
-            console.log("Realtime: User Typing", conversationId, userId);
+        const onTypingIndicator = (data: Payloads.TypingIndicatorPayload) => {
+            // Dispatch to local store
+            useChatUIStore.getState().setTypingUser(data.conversationId, data.username, data.isTyping);
         };
 
-        const onGroupNameChanged = (conversationId: string, newTitle: string) => {
-            console.log("Realtime: Group Name Changed", conversationId, newTitle);
-            queryClient.invalidateQueries({ queryKey: conversationKeys.detail(conversationId) });
+        const onMessageRead = (data: Payloads.MessageReadPayload) => {
+            console.log("Realtime: MessageRead", data);
+            // Invalidate message list to show updated read status
+            if (data.conversationId) {
+                queryClient.invalidateQueries({ queryKey: messageKeys.list(data.conversationId) });
+            }
+        };
+
+        const onPresenceChanged = (data: Payloads.PresenceUpdatePayload) => {
+            console.log("Realtime: PresenceChanged", data);
+            queryClient.invalidateQueries({ queryKey: ['users'] });
+        };
+
+        const onGroupEvent = (data: any, eventType: string) => {
+            console.log(`Realtime: ${eventType}`, data);
+            if (data.conversationId) {
+                queryClient.invalidateQueries({ queryKey: conversationKeys.detail(data.conversationId) });
+            }
             queryClient.invalidateQueries({ queryKey: conversationKeys.lists() });
         };
 
-        const onUserJoined = (conversationId: string, user: any) => {
-            console.log("Realtime: User Joined", conversationId, user);
-            queryClient.invalidateQueries({ queryKey: conversationKeys.detail(conversationId) });
-        };
+        // Register Listeners
+        connection.on(ChatHubEvents.ReceiveMessage, onReceiveMessage);
+        connection.on(ChatHubEvents.MessageRead, onMessageRead);
+        connection.on(ChatHubEvents.TypingIndicator, onTypingIndicator);
+        connection.on(ChatHubEvents.PresenceChanged, onPresenceChanged);
 
-        const onUserLeft = (conversationId: string, userId: string) => {
-            console.log("Realtime: User Left", conversationId, userId);
-            queryClient.invalidateQueries({ queryKey: conversationKeys.detail(conversationId) });
-        };
+        // Group Events
+        connection.on(ChatHubEvents.MemberAdded, (d) => onGroupEvent(d, 'MemberAdded'));
+        connection.on(ChatHubEvents.MemberRemoved, (d) => onGroupEvent(d, 'MemberRemoved'));
+        connection.on(ChatHubEvents.MemberLeft, (d) => onGroupEvent(d, 'MemberLeft'));
+        connection.on(ChatHubEvents.RoleChanged, (d) => onGroupEvent(d, 'RoleChanged'));
+        connection.on(ChatHubEvents.GroupDetailsUpdated, (d) => onGroupEvent(d, 'GroupDetailsUpdated'));
+        connection.on(ChatHubEvents.OwnershipTransferred, (d) => onGroupEvent(d, 'OwnershipTransferred'));
 
-        chatConnection.on('ReceiveMessage', onReceiveMessage);
-        chatConnection.on('UserTyping', onUserTyping);
-        chatConnection.on('GroupNameChanged', onGroupNameChanged);
-        chatConnection.on('UserJoined', onUserJoined);
-        chatConnection.on('UserLeft', onUserLeft);
+        // Follow Events (Update user profiles)
+        const onFollowEvent = (d: any, type: string) => {
+            console.log(`Realtime: ${type}`, d);
+            queryClient.invalidateQueries({ queryKey: ['users'] });
+            queryClient.invalidateQueries({ queryKey: ['profiles'] });
+        };
+        connection.on(ChatHubEvents.NewFollower, (d) => onFollowEvent(d, 'NewFollower'));
+        connection.on(ChatHubEvents.FollowRequestReceived, (d) => onFollowEvent(d, 'FollowRequestReceived'));
+        connection.on(ChatHubEvents.FollowRequestAccepted, (d) => onFollowEvent(d, 'FollowRequestAccepted'));
+        connection.on(ChatHubEvents.FollowRequestRejected, (d) => onFollowEvent(d, 'FollowRequestRejected'));
+
 
         return () => {
-            chatConnection.off('ReceiveMessage', onReceiveMessage);
-            chatConnection.off('UserTyping', onUserTyping);
-            chatConnection.off('GroupNameChanged', onGroupNameChanged);
-            chatConnection.off('UserJoined', onUserJoined);
-            chatConnection.off('UserLeft', onUserLeft);
+            connection.off(ChatHubEvents.ReceiveMessage, onReceiveMessage);
+            connection.off(ChatHubEvents.MessageRead, onMessageRead);
+            connection.off(ChatHubEvents.TypingIndicator, onTypingIndicator);
+            connection.off(ChatHubEvents.PresenceChanged, onPresenceChanged);
+            connection.off(ChatHubEvents.MemberAdded);
+            connection.off(ChatHubEvents.MemberRemoved);
+            connection.off(ChatHubEvents.MemberLeft);
+            connection.off(ChatHubEvents.RoleChanged);
+            connection.off(ChatHubEvents.GroupDetailsUpdated);
+            connection.off(ChatHubEvents.OwnershipTransferred);
+            connection.off(ChatHubEvents.NewFollower);
+            connection.off(ChatHubEvents.FollowRequestReceived);
+            connection.off(ChatHubEvents.FollowRequestAccepted);
+            connection.off(ChatHubEvents.FollowRequestRejected);
         };
-    }, [chatConnection, isChatConnected, queryClient]);
+    }, [chatHub, isChatConnected, queryClient]);
 
     // 3. Notification Hub Events
     useEffect(() => {
-        if (!notificationConnection || !isNotificationConnected) return;
+        if (!isNotificationConnected) return;
+        const connection = notificationHub.getConnection();
+        if (!connection) return;
 
-        const onReceiveNotification = (notification: any) => {
-            console.log("Realtime: New Notification", notification);
-            // Invalidate notifications query
+        const onReceiveNotification = (notification: Payloads.NotificationPayload) => {
+            console.log("Realtime: Notification", notification);
             queryClient.invalidateQueries({ queryKey: ['notifications'] });
-            // Also often refreshes conversations or requests depending on type
-            queryClient.invalidateQueries({ queryKey: conversationKeys.lists() });
         };
 
-        notificationConnection.on('ReceiveNotification', onReceiveNotification);
+        const onUnreadCountChanged = (count: number) => {
+            // Update a global unread count store if available
+            console.log("Realtime: UnreadCount", count);
+        };
+
+        connection.on(NotificationHubEvents.ReceiveNotification, onReceiveNotification);
+        connection.on(NotificationHubEvents.UnreadCountChanged, onUnreadCountChanged);
 
         return () => {
-            notificationConnection.off('ReceiveNotification', onReceiveNotification);
+            connection.off(NotificationHubEvents.ReceiveNotification, onReceiveNotification);
+            connection.off(NotificationHubEvents.UnreadCountChanged, onUnreadCountChanged);
         };
-    }, [notificationConnection, isNotificationConnected, queryClient]);
+    }, [notificationHub, isNotificationConnected, queryClient]);
 }
