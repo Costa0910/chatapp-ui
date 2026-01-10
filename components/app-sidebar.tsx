@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { mockNotifications } from "@/lib/mock-data"
+import { useMyConversations } from "@/hooks/use-chats"
 
 const navigation = [
   { name: "Home", href: "/home", icon: Home },
@@ -25,6 +26,10 @@ const navigation = [
 export function AppSidebar() {
   const pathname = usePathname()
 
+  // Real unread count for Chats
+  const { data: conversations } = useMyConversations()
+  const unreadChatsCount = conversations?.items?.reduce((acc, conv) => acc + (conv.unreadCount || 0), 0) || 0
+
   return (
     <aside className="w-64 border-r border-border bg-sidebar flex flex-col">
       <div className="p-4 border-b border-sidebar-border">
@@ -36,6 +41,13 @@ export function AppSidebar() {
       <nav className="flex-1 p-4 space-y-1">
         {navigation.map((item) => {
           const isActive = pathname === item.href || pathname?.startsWith(item.href + "/")
+
+          // Override badge for Chats
+          let badgeCount = item.badge;
+          if (item.name === "Chats") {
+            badgeCount = unreadChatsCount;
+          }
+
           return (
             <Link
               key={item.name}
@@ -51,9 +63,9 @@ export function AppSidebar() {
                 <item.icon className="h-5 w-5" />
                 <span className="font-medium">{item.name}</span>
               </div>
-              {item.badge && item.badge > 0 && (
+              {badgeCount !== undefined && badgeCount > 0 && (
                 <Badge variant="default" className="h-5 min-w-5 flex items-center justify-center px-1.5">
-                  {item.badge}
+                  {badgeCount}
                 </Badge>
               )}
             </Link>
