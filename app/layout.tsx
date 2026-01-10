@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { Geist, Geist_Mono } from "next/font/google"
 import { Toaster } from "@/components/ui/sonner"
 import { AuthInitializer } from "@/components/auth-initializer"
+import { Providers } from "@/components/providers"
 import "./globals.css"
 
 const _geist = Geist({ subsets: ["latin"] })
@@ -38,9 +39,11 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`font-sans antialiased ${_geist.className} ${_geistMono.className}`}>
-        <AuthInitializer />
-        {children}
-        <Toaster />
+        <Providers>
+          <AuthInitializer />
+          {children}
+          <Toaster />
+        </Providers>
       </body>
     </html>
   )

@@ -11,7 +11,6 @@ const profilesApi = new ProfilesEndpointsApi(undefined, undefined, axiosInstance
 
 export const AuthService = {
     login: async (credentials: LoginRequest) => {
-        // Call our Next.js Route Handler to set HttpOnly cookies
         const response = await fetch('/api/auth/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

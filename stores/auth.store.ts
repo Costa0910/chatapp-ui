@@ -1,6 +1,8 @@
 import { create } from 'zustand';
+import { devtools } from 'zustand/middleware';
 import { AuthService } from '@/services/auth.service';
 import { LoginRequest, RegisterRequest, UserProfileDto } from '@/api';
+import { queryClient } from '@/lib/react-query';
 
 interface AuthState {
     user: UserProfileDto | null;
@@ -15,7 +17,7 @@ interface AuthState {
     clearError: () => void;
 }
 
-export const useAuthStore = create<AuthState>((set, get) => ({
+export const useAuthStore = create<AuthState>()(devtools((set, get) => ({
     user: null,
     isAuthenticated: false,
     loading: true,
@@ -66,12 +68,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             isAuthenticated: false,
             loading: false
         });
+        queryClient.clear();
     },
 
     loadSession: async () => {
         set({ loading: true });
         try {
-            // Just try to fetch user. If cookies are valid, it works.
+            // Get current user from API
             const user = await AuthService.getCurrentUser();
             set({
                 user: user,
@@ -89,4 +92,4 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     },
 
     clearError: () => set({ error: null })
-}));
+}), { name: 'AuthStore' }));

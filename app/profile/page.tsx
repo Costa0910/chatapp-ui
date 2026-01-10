@@ -5,13 +5,30 @@ import { UserAvatar } from "@/components/user-avatar"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { currentUser, mockUsers } from "@/lib/mock-data"
+import { mockUsers, currentUser as mockCurrentUser } from "@/lib/mock-data"
 import { Settings, MapPin, LinkIcon, Calendar, Users, UserCheck } from "lucide-react"
 import Link from "next/link"
+import { useAuthStore } from "@/stores/auth.store"
+import { format } from "date-fns"
 
 export default function ProfilePage() {
+  const { user: realUser } = useAuthStore()
   const followers = mockUsers.filter((u) => u.isFollower)
   const following = mockUsers.filter((u) => u.isFollowing)
+
+  // Merge real user data with mock fallback for display
+  const displayUser = {
+    firstName: realUser?.userName || mockCurrentUser.firstName, // Fallback to username if no first name
+    lastName: "", // Real user DTO doesn't have last name yet
+    username: realUser?.userName || mockCurrentUser.username,
+    bio: realUser?.bio || mockCurrentUser.bio,
+    avatarUrl: realUser?.profilePictureUrl || mockCurrentUser.avatarUrl,
+    location: realUser?.location || "San Francisco, CA", // Fallback location
+    website: realUser?.website || "example.com",
+    joinedDate: realUser?.createdAt ? new Date(realUser.createdAt) : new Date(),
+    followersCount: realUser?.followersCount ?? followers.length,
+    followingCount: realUser?.followingCount ?? following.length,
+  }
 
   return (
     <div className="flex h-screen overflow-hidden">
@@ -22,14 +39,25 @@ export default function ProfilePage() {
           <Card>
             <CardContent className="pt-6">
               <div className="flex flex-col md:flex-row gap-6">
-                <UserAvatar user={currentUser} showStatus size="xl" className="mx-auto md:mx-0" />
+                <UserAvatar
+                  user={{
+                    ...mockCurrentUser,
+                    avatarUrl: displayUser.avatarUrl,
+                    username: displayUser.username,
+                    firstName: displayUser.firstName,
+                    lastName: displayUser.lastName
+                  }}
+                  showStatus
+                  size="xl"
+                  className="mx-auto md:mx-0"
+                />
                 <div className="flex-1 space-y-4">
                   <div className="flex items-start justify-between">
                     <div>
                       <h1 className="text-2xl font-bold">
-                        {currentUser.firstName} {currentUser.lastName}
+                        {displayUser.firstName} {displayUser.lastName}
                       </h1>
-                      <p className="text-muted-foreground">@{currentUser.username}</p>
+                      <p className="text-muted-foreground">@{displayUser.username}</p>
                     </div>
                     <Button asChild>
                       <Link href="/profile/edit">
@@ -38,30 +66,34 @@ export default function ProfilePage() {
                       </Link>
                     </Button>
                   </div>
-                  {currentUser.bio && <p className="text-foreground">{currentUser.bio}</p>}
+                  {displayUser.bio && <p className="text-foreground">{displayUser.bio}</p>}
                   <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
-                    <div className="flex items-center gap-1">
-                      <MapPin className="h-4 w-4" />
-                      <span>San Francisco, CA</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <LinkIcon className="h-4 w-4" />
-                      <a href="https://example.com" className="text-primary hover:underline">
-                        example.com
-                      </a>
-                    </div>
+                    {displayUser.location && (
+                      <div className="flex items-center gap-1">
+                        <MapPin className="h-4 w-4" />
+                        <span>{displayUser.location}</span>
+                      </div>
+                    )}
+                    {displayUser.website && (
+                      <div className="flex items-center gap-1">
+                        <LinkIcon className="h-4 w-4" />
+                        <a href={displayUser.website.startsWith('http') ? displayUser.website : `https://${displayUser.website}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                          {displayUser.website.replace(/^https?:\/\//, '')}
+                        </a>
+                      </div>
+                    )}
                     <div className="flex items-center gap-1">
                       <Calendar className="h-4 w-4" />
-                      <span>Joined January 2026</span>
+                      <span>Joined {format(displayUser.joinedDate, "MMMM yyyy")}</span>
                     </div>
                   </div>
                   <div className="flex gap-6">
                     <Link href="/followers" className="hover:underline">
-                      <span className="font-bold text-foreground">{followers.length}</span>
+                      <span className="font-bold text-foreground">{displayUser.followersCount}</span>
                       <span className="text-muted-foreground ml-1">Followers</span>
                     </Link>
                     <Link href="/following" className="hover:underline">
-                      <span className="font-bold text-foreground">{following.length}</span>
+                      <span className="font-bold text-foreground">{displayUser.followingCount}</span>
                       <span className="text-muted-foreground ml-1">Following</span>
                     </Link>
                   </div>

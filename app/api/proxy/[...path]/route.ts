@@ -82,7 +82,7 @@ async function handleRequest(request: NextRequest, { params }: { params: Promise
         const refreshResponse = await fetch(`${ENV.API_URL}/Auth/refresh`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ accessToken, refreshToken }) // Passing both as typically required
+            body: JSON.stringify({ accessToken, refreshToken })
         });
 
         if (refreshResponse.ok) {
